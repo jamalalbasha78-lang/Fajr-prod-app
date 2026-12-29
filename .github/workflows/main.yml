@@ -1,0 +1,47 @@
+name: Deploy Fajr Mobile PWA Apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stamp PWA cache versions
+        run: |
+          STAMP="${{ github.sha }}"
+          SHORT_STAMP="${STAMP:0:8}"
+          for sw in */sw.js; do
+            if [ -f "$sw" ]; then
+              sed -i "s/CACHE_NAME = '[^']*'/CACHE_NAME = 'fajr-pwa-${SHORT_STAMP}'/g" "$sw"
+            fi
+          done
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

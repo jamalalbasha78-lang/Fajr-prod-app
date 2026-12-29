@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1E3A5F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>الإنتاج والورشة — مصنع فجر الإنشاءات</title>
+  <style>
+    :root { --navy:#1E3A5F; --amber:#f59e0b; --bg:#f1f5f9; --card:#fff; --line:#cbd5e1; --ok:#047857; --warn:#b45309; --err:#b91c1c; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Cairo",Tahoma,sans-serif; background:var(--bg); color:#0f172a; }
+    header { position:sticky; top:0; z-index:20; background:var(--navy); color:#fff; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); }
+    header h1 { margin:0; font-size:15px; font-weight:900; }
+    .pill { font-size:11px; font-weight:800; padding:4px 9px; border-radius:999px; background:rgba(255,255,255,.16); }
+    .pill.off { background:#fee2e2; color:var(--err); }
+    .pill.on { background:#d1fae5; color:var(--ok); }
+    main { max-width:780px; margin:0 auto; padding:12px 12px 84px; display:grid; gap:12px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+    .card h2 { margin:0 0 10px; font-size:14px; color:var(--navy); font-weight:900; }
+    label { display:block; font-size:12px; font-weight:800; color:#334155; margin-bottom:4px; }
+    input, select, textarea { width:100%; border:1px solid var(--line); border-radius:10px; padding:9px 11px; font-size:14px; background:#fff; }
+    .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .btn { border:0; border-radius:11px; padding:10px 14px; font-size:13px; font-weight:900; cursor:pointer; }
+    .btn-navy { background:var(--navy); color:#fff; }
+    .btn-amber { background:var(--amber); color:#0f172a; }
+    .btn-ok { background:var(--ok); color:#fff; }
+    .btn-ghost { background:#e2e8f0; color:#0f172a; }
+    .proj-item { border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:8px; cursor:pointer; background:#f8fafc; }
+    .proj-item.active { border-color:var(--navy); background:#eff6ff; }
+    .badge { display:inline-block; font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; margin-inline-start:4px; }
+    .b-ok { background:#d1fae5; color:var(--ok); }
+    .b-wait { background:#fef3c7; color:var(--warn); }
+    .bar { height:10px; border-radius:999px; background:#e2e8f0; overflow:hidden; margin:6px 0; }
+    .bar > i { display:block; height:100%; background:var(--ok); }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th, td { border:1px solid var(--line); padding:6px 7px; text-align:right; }
+    th { background:#f8fafc; color:var(--navy); }
+    .toast { position:fixed; left:12px; right:12px; bottom:14px; z-index:50; max-width:520px; margin:0 auto; background:#0f172a; color:#fff; padding:11px 14px; border-radius:12px; font-size:13px; font-weight:800; display:none; }
+    .toast.err { background:var(--err); }
+    .hidden { display:none !important; }
+    .muted { color:#64748b; font-size:12px; }
+    .flex-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🏭 الإنتاج والورشة</h1>
+      <div class="muted" style="color:#cbd5e1" id="userSub">بوابة الجوال — بدون أسعار</div>
+    </div>
+    <div class="flex-row">
+      <span id="netPill" class="pill on">متصل</span>
+      <span id="qPill" class="pill">طابور: 0</span>
+      <button type="button" id="btnLogout" class="btn btn-ghost hidden" style="padding:6px 10px">خروج</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- شاشة الدخول -->
+    <section id="loginCard" class="card">
+      <h2>تسجيل دخول قسم الإنتاج</h2>
+      <div class="row2">
+        <div>
+          <label for="apiUrl">رابط نشر Apps Script (Web App URL)</label>
+          <input id="apiUrl" type="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div>
+          <label for="emailInp">البريد الإلكتروني المسجل</label>
+          <input id="emailInp" type="email" dir="ltr" placeholder="prod@fajrfactory.com" />
+        </div>
+      </div>
+      <div id="codeWrap" class="hidden" style="margin-top:10px">
+        <label for="codeInp">رمز التحقق (6 أرقام)</label>
+        <input id="codeInp" inputmode="numeric" maxlength="8" dir="ltr" placeholder="123456" />
+      </div>
+      <div class="flex-row" style="margin-top:12px">
+        <button type="button" id="btnLogin" class="btn btn-navy">دخول</button>
+        <button type="button" id="btnSendCode" class="btn btn-ghost">إرسال رمز إلى البريد</button>
+      </div>
+    </section>
+
+    <!-- التطبيق بعد الدخول -->
+    <section id="appCard" class="hidden" style="display:grid;gap:12px">
+      <div class="card">
+        <div class="flex-row" style="justify-content:space-between;margin-bottom:8px">
+          <h2 style="margin:0">المشاريع المسندة للورشة</h2>
+          <div class="flex-row">
+            <button type="button" id="btnSyncNow" class="btn btn-amber">مزامنة الآن</button>
+            <button type="button" id="btnRefresh" class="btn btn-ghost">تحديث</button>
+          </div>
+        </div>
+        <div id="projList"></div>
+      </div>
+
+      <div id="workCard" class="card hidden">
+        <div class="flex-row" style="justify-content:space-between;margin-bottom:6px">
+          <h2 id="projTitle" style="margin:0">المشروع</h2>
+          <span id="projBadge" class="badge b-wait">بانتظار الاعتماد</span>
+        </div>
+        <div class="bar"><i id="pctBar" style="width:0%"></i></div>
+        <div class="muted" id="projMeta" style="margin-bottom:10px"></div>
+
+        <div class="row2">
+          <div>
+            <label for="prodPct">نسبة الإنجاز الإنتاجي (%)</label>
+            <input id="prodPct" type="number" min="0" max="100" step="1" />
+          </div>
+          <div>
+            <label for="prodQty">الكميات المنتجة فعلياً</label>
+            <input id="prodQty" type="number" min="0" step="1" />
+          </div>
+        </div>
+        <div style="margin-top:10px">
+          <label for="prodStage">مرحلة الورشة الحالية</label>
+          <input id="prodStage" type="text" placeholder="مثال: قص CNC / لحام / دهان حراري" />
+        </div>
+        <div class="flex-row" style="margin-top:12px">
+          <button type="button" id="btnSaveDraft" class="btn btn-navy">حفظ الإنجاز (أوفلاين/مزامنة)</button>
+          <button type="button" id="btnSubmitProd" class="btn btn-ok">رفع تقرير الإنتاج للاعتماد</button>
+        </div>
+      </div>
+
+      <div id="ioCard" class="card hidden">
+        <h2>أوامر تشغيل التركيب (بدون أسعار)</h2>
+        <div id="ioWrap" class="muted">لا توجد أوامر تركيب مسجلة لهذا المشروع.</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const LS = {
+      url: 'fajr_prod_api_url',
+      email: 'fajr_prod_email',
+      dev: 'fajr_prod_dev_token',
+      session: 'fajr_prod_session',
+      bundle: 'fajr_prod_bundle',
+      queue: 'fajr_prod_queue',
+      drafts: 'fajr_prod_drafts'
+    };
+
+    const state = {
+      url: localStorage.getItem(LS.url) || '',
+      email: localStorage.getItem(LS.email) || '',
+      dev: localStorage.getItem(LS.dev) || '',
+      token: localStorage.getItem(LS.session) || '',
+      bundle: JSON.parse(localStorage.getItem(LS.bundle) || 'null'),
+      queue: JSON.parse(localStorage.getItem(LS.queue) || '[]'),
+      drafts: JSON.parse(localStorage.getItem(LS.drafts) || '{}'),
+      activeId: '',
+      ioMap: {}
+    };
+
+    const $ = id => document.getElementById(id);
+    let toastTimer = null;
+    function toast(msg, isErr) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.className = isErr ? 'toast err' : 'toast';
+      el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.display = 'none'; }, isErr ? 5000 : 2600);
+    }
+
+    function saveLocal() {
+      localStorage.setItem(LS.url, state.url);
+      localStorage.setItem(LS.email, state.email);
+      localStorage.setItem(LS.dev, state.dev);
+      localStorage.setItem(LS.session, state.token);
+      localStorage.setItem(LS.bundle, JSON.stringify(state.bundle));
+      localStorage.setItem(LS.queue, JSON.stringify(state.queue));
+      localStorage.setItem(LS.drafts, JSON.stringify(state.drafts));
+      updatePills();
+    }
+
+    function updatePills() {
+      const online = navigator.onLine;
+      $('netPill').textContent = online ? 'متصل' : 'أوفلاين';
+      $('netPill').className = 'pill ' + (online ? 'on' : 'off');
+      $('qPill').textContent = 'طابور: ' + state.queue.length;
+    }
+
+    async function api(fn, args) {
+      const url = ($('apiUrl').value || state.url || '').trim();
+      if (!url) throw new Error('أدخل رابط نشر Apps Script أولاً.');
+      state.url = url;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ fn, args: Object.assign({ token: state.token }, args || {}) })
+      });
+      const json = await res.json();
+      if (!json || !json.ok) {
+        const err = new Error((json && json.error) || 'فشل الاتصال بالخادم.');
+        err.expired = !!(json && json.expired);
+        throw err;
+      }
+      return json.data;
+    }
+
+    function enqueue(fn, args) {
+      const opId = 'op_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      state.queue.push({ opId, fn, args, at: new Date().toISOString() });
+      saveLocal();
+      toast('تم حفظ العملية في طابور المزامنة');
+    }
+
+    async function flushQueue() {
+      if (!navigator.onLine || !state.token || !state.queue.length) return;
+      const pending = state.queue.slice();
+      const remaining = [];
+      for (const item of pending) {
+        try {
+          await api(item.fn, Object.assign({}, item.args, { opId: item.opId }));
+        } catch (err) {
+          if (err.expired) {
+            state.token = '';
+            saveLocal();
+            showLogin();
+            toast('انتهت الجلسة — أعد تسجيل الدخول', true);
+            return;
+          }
+          remaining.push(item);
+        }
+      }
+      state.queue = remaining;
+      saveLocal();
+      if (!remaining.length) {
+        await loadBundle(true);
+        toast('تمت مزامنة جميع التعديلات');
+      }
+    }
+
+    function showLogin() {
+      $('loginCard').classList.remove('hidden');
+      $('appCard').classList.add('hidden');
+      $('btnLogout').classList.add('hidden');
+    }
+
+    function showApp() {
+      $('loginCard').classList.add('hidden');
+      $('appCard').classList.remove('hidden');
+      $('btnLogout').classList.remove('hidden');
+      $('userSub').textContent = (state.bundle && state.bundle.role ? state.bundle.role + ' · ' : '') + state.email;
+      renderProjects();
+      renderActiveProject();
+    }
+
+    function renderProjects() {
+      const list = (state.bundle && state.bundle.projects) || [];
+      if (!state.activeId && list.length) state.activeId = list[0].id;
+      $('projList').innerHTML = list.length
+        ? list.map(p => {
+            const dr = state.drafts[p.id];
+            const pct = dr && dr.opsProdPct != null ? dr.opsProdPct : (p.opsProdPct || 0);
+            const active = p.id === state.activeId ? 'active' : '';
+            const badge = p.mfgApproved
+              ? '<span class="badge b-ok">معتمد</span>'
+              : '<span class="badge b-wait">قيد المتابعة</span>';
+            return `<div class="proj-item ${active}" data-id="${p.id}">
+              <div class="flex-row" style="justify-content:space-between">
+                <strong>${p.title || p.id}</strong>
+                <span>${badge}</span>
+              </div>
+              <div class="muted">${p.client || '—'} · ${p.region || '—'} · الإنجاز: ${pct}%</div>
+            </div>`;
+          }).join('')
+        : '<div class="muted">لا توجد مشاريع مسندة حالياً.</div>';
+
+      $('projList').querySelectorAll('.proj-item').forEach(el => {
+        el.onclick = () => {
+          state.activeId = el.getAttribute('data-id');
+          renderProjects();
+          renderActiveProject();
+          loadInstallOrder(state.activeId);
+        };
+      });
+    }
+
+    function renderActiveProject() {
+      const list = (state.bundle && state.bundle.projects) || [];
+      const p = list.find(x => x.id === state.activeId);
+      if (!p) { $('workCard').classList.add('hidden'); $('ioCard').classList.add('hidden'); return; }
+      $('workCard').classList.remove('hidden');
+      $('ioCard').classList.remove('hidden');
+      const dr = state.drafts[p.id] || {};
+      const pct = dr.opsProdPct != null ? dr.opsProdPct : (p.opsProdPct || 0);
+      const qty = dr.opsProdQty != null ? dr.opsProdQty : (p.opsProdQty || 0);
+      const stage = dr.opsProdStage != null ? dr.opsProdStage : (p.opsProdStage || '');
+
+      $('projTitle').textContent = p.title || p.id;
+      $('projBadge').textContent = p.mfgApproved ? 'أمر التصنيع معتمد' : 'بانتظار الاعتماد';
+      $('projBadge').className = 'badge ' + (p.mfgApproved ? 'b-ok' : 'b-wait');
+      $('pctBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+      $('projMeta').textContent = `البنود: ${p.itemsCount || 0} · المندوب: ${p.rep || '—'} · نسبة الإنجاز: ${pct}%`;
+      $('prodPct').value = pct;
+      $('prodQty').value = qty;
+      $('prodStage').value = stage;
+      renderInstallOrders(state.ioMap[p.id] || []);
+    }
+
+    function renderInstallOrders(ioList) {
+      if (!ioList.length) {
+        $('ioWrap').innerHTML = '<div class="muted">لا توجد أوامر تركيب مسجلة لهذا المشروع.</div>';
+        return;
+      }
+      $('ioWrap').innerHTML = ioList.map(o => `
+        <div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px">
+          <div class="flex-row" style="justify-content:space-between">
+            <strong>${o.no || 'IO'}</strong>
+            <span class="badge b-ok">${o.status || 'صادر'}</span>
+          </div>
+          <div class="muted">${o.to || 'قسم التركيبات'} · ${o.site || '—'} · المدة: ${o.days || 0} يوم</div>
+          <div style="margin-top:6px">
+            ${(o.items || []).map(it => `<span class="badge b-wait">${it.key}: ${it.q}</span>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadBundle(silent) {
+      if (!navigator.onLine) { showApp(); return; }
+      const data = await api('deptBundle');
+      state.bundle = data;
+      saveLocal();
+      showApp();
+      if (!silent) toast('تم تحديث بيانات القسم');
+    }
+
+    async function loadInstallOrder(projectId) {
+      if (!navigator.onLine || !state.token || !projectId) return;
+      try {
+        const res = await api('installOrder', { projectId });
+        state.ioMap[projectId] = (res && res.io) || [];
+        if (state.activeId === projectId) renderInstallOrders(state.ioMap[projectId]);
+      } catch (_) {}
+    }
+
+    async function doLogin() {
+      const email = ($('emailInp').value || '').trim().toLowerCase();
+      const code = ($('codeInp').value || '').trim();
+      if (!email) { toast('أدخل البريد الإلكتروني.', true); return; }
+      state.email = email;
+      try {
+        const r = await api('login', { email, code, deviceToken: state.dev, portal: 'PRODUCTION' });
+        if (r && r.needCode) {
+          $('codeWrap').classList.remove('hidden');
+          toast('أدخل رمز التحقق المرسل لبريدك', true);
+          return;
+        }
+        state.token = r.token || '';
+        if (r.deviceToken) state.dev = r.deviceToken;
+        saveLocal();
+        await loadBundle(true);
+        await flushQueue();
+        if (state.activeId) await loadInstallOrder(state.activeId);
+        toast('تم الدخول بنجاح');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function sendCode() {
+      const email = ($('emailInp').value || '').trim().toLowerCase();
+      if (!email) { toast('أدخل البريد الإلكتروني أولاً.', true); return; }
+      try {
+        const r = await api('requestCode', { email, portal: 'PRODUCTION' });
+        $('codeWrap').classList.remove('hidden');
+        toast(r && r.sent ? ('أُرسل الرمز إلى ' + r.to) : 'تحقق من بريدك');
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function collectDraft() {
+      const opsProdPct = Math.max(0, Math.min(100, Number($('prodPct').value) || 0));
+      const opsProdQty = Math.max(0, Number($('prodQty').value) || 0);
+      const opsProdStage = ($('prodStage').value || '').trim();
+      state.drafts[state.activeId] = { opsProdPct, opsProdQty, opsProdStage };
+      saveLocal();
+      renderProjects();
+      renderActiveProject();
+      return { projectId: state.activeId, opsProdPct, opsProdQty, opsProdStage };
+    }
+
+    $('btnLogin').onclick = doLogin;
+    $('btnSendCode').onclick = sendCode;
+    $('btnRefresh').onclick = () => loadBundle(false).catch(e => toast(e.message, true));
+    $('btnSyncNow').onclick = () => flushQueue().catch(e => toast(e.message, true));
+    $('btnLogout').onclick = async () => {
+      try { if (navigator.onLine && state.token) await api('logout'); } catch (_) {}
+      state.token = '';
+      saveLocal();
+      showLogin();
+    };
+    $('btnSaveDraft').onclick = async () => {
+      if (!state.activeId) return;
+      const payload = collectDraft();
+      if (!navigator.onLine) { enqueue('prodUpdate', payload); return; }
+      try {
+        await api('prodUpdate', payload);
+        await loadBundle(true);
+        toast('تم حفظ الإنجاز');
+      } catch (err) {
+        if (err.expired) { state.token = ''; saveLocal(); showLogin(); toast('انتهت الجلسة', true); return; }
+        enqueue('prodUpdate', payload);
+      }
+    };
+    $('btnSubmitProd').onclick = async () => {
+      if (!state.activeId) return;
+      const payload = collectDraft();
+      const summary = `إنتاج ${payload.opsProdPct}% (${payload.opsProdQty} وحدة)`;
+      if (!navigator.onLine) {
+        enqueue('prodUpdate', payload);
+        enqueue('prodSubmit', { projectId: state.activeId, summary });
+        return;
+      }
+      try {
+        await api('prodUpdate', payload);
+        await api('prodSubmit', { projectId: state.activeId, summary });
+        await loadBundle(true);
+        toast('تم رفع تقرير الإنتاج للاعتماد');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+
+    window.addEventListener('online', () => { updatePills(); flushQueue(); });
+    window.addEventListener('offline', updatePills);
+
+    $('apiUrl').value = state.url;
+    $('emailInp').value = state.email;
+    updatePills();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    if (state.token && state.bundle) {
+      showApp();
+      if (navigator.onLine) { flushQueue().then(() => loadBundle(true)).catch(() => {}); }
+    } else {
+      showLogin();
+    }
+  </script>
+</body>
+</html>

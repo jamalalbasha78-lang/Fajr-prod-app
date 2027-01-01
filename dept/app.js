@@ -6,7 +6,7 @@
   const DEPT = { SALES: 'المبيعات', PRICING: 'التسعير', PROCUREMENT: 'المشتريات والمستودع', PRODUCTION: 'الإنتاج', FINANCE: 'المالية', MANAGEMENT: 'الإدارة' };
   const STAGES = ['قص', 'تشكيل / ثني', 'لحام', 'تجميع', 'دهان', 'تغليف', 'جاهز للتسليم'];
   let S = { view: 'login', stack: [], d: {}, online: true, qn: 0, busy: false };
-  const TOP = { home: 1, inbox: 1, wh: 1, pg: 1, mg: 1 };
+  const TOP = { home: 1, inbox: 1, wh: 1, pg: 1, mg: 1, users: 1 };
   const role = () => (Dept.session() || {}).role || '';
   const toast = (m, k) => { const t = $('toast'); t.textContent = m; t.className = 'show ' + (k || ''); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 3200); };
   const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'الآن' : m < 60 ? 'قبل ' + m + ' د' : m < 1440 ? 'قبل ' + Math.round(m / 60) + ' س' : 'قبل ' + Math.round(m / 1440) + ' يوم'; };
@@ -64,6 +64,7 @@
     if (can.wh()) out += sec('📦', 'المستودع والمشتريات', 'wh', h && h.wh ? h.wh.pos + ' أمر شراء مفتوح' : '', (h && h.wh && h.wh.low ? sc('⚠️ تحت الحد (' + h.wh.low + ')', 'wh', 'data-tab="inv" data-low="1"') : '') + sc('أوامر الشراء', 'wh', 'data-tab="po"') + sc('التسليم', 'wh', 'data-tab="dn"') + sc('الحركات', 'wh', 'data-tab="mv"'));
     out += sec('🏗️', 'متابعة التصنيع', 'pg', 'التقدّم حسب المشروع والبند والمرحلة', '');
     if (can.mg()) out += sec('✅', 'المشاريع والاعتمادات', 'mg', 'مراجعة واعتماد ورفض وتعديل', '');
+    if (can.pres()) out += sec('👥', 'مستخدمو الأقسام', 'users', 'إيقاف وتفعيل ودعوة وتصفير الأجهزة', '');
     $('app').innerHTML = stale(r) + out + '<div id="pres"></div>';
     if (can.pres()) presence();
   };
@@ -91,12 +92,12 @@
     sheet('رسالة جديدة', '<div class="form"><label>إلى القسم<div class="chips">' + dd.map(r => '<label class="chip sel"><input type="checkbox" class="cto" value="' + r + '"' + (pre.to === r ? ' checked' : '') + '> ' + DEPT[r] + '</label>').join('') + '</div></label>' +
       '<label>المشروع (اختياري)<select id="cpj"><option value="">—</option>' + projs.map(p => '<option value="' + E(p.id) + '"' + (pre.project === p.id ? ' selected' : '') + '>' + E(p.title) + '</option>').join('') + '</select></label>' +
       '<label>الموضوع<input id="csub" value="' + E(pre.subject || '') + '"></label><label>النص<textarea id="cbody" rows="4"></textarea></label>' +
-      '<details class="adv"><summary>طلب احتياج / مواد (اختياري)</summary><div id="citems"></div><button type="button" class="btn alt" data-a="cadd">+ بند</button></details></div>',
+      '<label class="chip sel" style="align-self:flex-start"><input type="checkbox" id="curg"> 🔔 عاجلة (تصل بالبريد أيضاً)</label><details class="adv"><summary>طلب احتياج / مواد (اختياري)</summary><div id="citems"></div><button type="button" class="btn alt" data-a="cadd">+ بند</button></details></div>',
       [['إرسال', '', () => {
         const to = [...document.querySelectorAll('.cto:checked')].map(x => x.value); if (!to.length) return toast('اختر القسم المستلم.', 'warn');
         const items = [...document.querySelectorAll('#citems .crow')].map(r => ({ name: r.querySelector('.in').value.trim(), qty: Number(r.querySelector('.iq').value) || 0, unit: r.querySelector('.iu').value.trim() })).filter(x => x.name);
         const subject = $('csub').value.trim(), body = $('cbody').value.trim(); if (!subject && !body) return toast('اكتب الموضوع أو النص.', 'warn');
-        Dept.write('dmSend', { msg: { to: to, subject: subject, body: body, projectId: $('cpj').value, items: items, kind: items.length ? 'request' : 'msg' } }, 'رسالة إلى ' + to.map(r => DEPT[r]).join('، '));
+        Dept.write('dmSend', { msg: { to: to, subject: subject, body: body, projectId: $('cpj').value, items: items, urgent: !!$('curg').checked, kind: items.length ? 'request' : 'msg' } }, 'رسالة إلى ' + to.map(r => DEPT[r]).join('، '));
         closeSheet(); toast(S.online ? 'جارٍ الإرسال…' : 'حُفظت — ستُرسل عند عودة الاتصال.', 'ok'); }]]);
   }
   // ---------- المستودع ----------
@@ -138,8 +139,9 @@
   };
   V.pgp = async () => {
     const id = S.p.id; const r = await load('pg_' + id, 'pgGet', { projectId: id }); if (!r || S.view !== 'pgp') return; const d = r.data; S.d.pgp = d; S.title = d.project.title;
-    $('app').innerHTML = stale(r) + '<div class="card"><div class="row"><b>الإنجاز الكلي</b><b>' + d.pct + '٪</b></div><div class="bar"><i style="width:' + d.pct + '%"></i></div>' + (d.canEdit ? '<div class="ia2" style="margin-top:8px"><button class="btn alt" data-a="pgissue" data-k="">⚠️ بلاغ مشكلة</button><button class="btn" data-a="pgsubmit">رفع تقرير الإنتاج</button></div>' : '') + '</div>' +
-      '<div class="list" style="margin-top:10px">' + d.items.map(it => { const done = STAGES.filter(sg => it.done[sg] && it.done[sg].q >= it.qty).length; return '<div class="card"><div class="row"><b>' + E(it.kind) + ' — ' + E(it.label) + '</b><span class="tag ' + (done === STAGES.length ? 'ok' : 'new') + '">× ' + E(it.qty) + '</span></div>' + (it.info ? '<div class="sub small">' + E(it.info) + '</div>' : '') + '<div class="stg">' + STAGES.map(sg => { const q = it.done[sg] ? it.done[sg].q : 0; const full = q >= it.qty; return '<button class="sg ' + (full ? 'full' : q ? 'part' : '') + '" data-a="pgset" data-k="' + E(it.key) + '" data-s="' + E(sg) + '">' + E(sg) + (q && !full ? ' ' + q : '') + '</button>'; }).join('') + '</div></div>'; }).join('') + '</div>' +
+    $('app').innerHTML = stale(r) + '<div class="card"><div class="row"><b>الإنجاز الكلي</b><b>' + d.pct + '٪</b></div><div class="bar"><i style="width:' + d.pct + '%"></i></div>' + (d.canEdit ? '<div class="ia2" style="margin-top:8px"><button class="btn alt" data-a="pgissue" data-k="">⚠️ بلاغ مشكلة</button><button class="btn alt" data-a="pgphoto" data-k="">📷 صورة</button><button class="btn" data-a="pgsubmit">رفع تقرير الإنتاج</button></div>' : '') + '</div>' +
+      '<div class="list" style="margin-top:10px">' + d.items.map(it => { const done = STAGES.filter(sg => it.done[sg] && it.done[sg].q >= it.qty).length; return '<div class="card"><div class="row"><b>' + E(it.kind) + ' — ' + E(it.label) + '</b><span class="tag ' + (done === STAGES.length ? 'ok' : 'new') + '">× ' + E(it.qty) + '</span></div>' + (it.info ? '<div class="sub small">' + E(it.info) + '</div>' : '') + (d.canEdit ? '<button class="lnk" data-a="pgphoto" data-k="' + E(it.key) + '">📷 صورة لهذا البند</button>' : '') + '<div class="stg">' + STAGES.map(sg => { const q = it.done[sg] ? it.done[sg].q : 0; const full = q >= it.qty; return '<button class="sg ' + (full ? 'full' : q ? 'part' : '') + '" data-a="pgset" data-k="' + E(it.key) + '" data-s="' + E(sg) + '">' + E(sg) + (q && !full ? ' ' + q : '') + '</button>'; }).join('') + '</div></div>'; }).join('') + '</div>' +
+      (d.photos && d.photos.length ? '<h4 class="sec">الصور (' + d.photos.length + ')</h4><div class="gal">' + d.photos.map(p => '<button class="ph" data-a="phview" data-id="' + E(p.id) + '"><span>📷</span><small>' + E(p.label || 'عام') + '</small></button>').join('') + '</div>' : '') +
       (d.issues.length ? '<h4 class="sec">البلاغات</h4>' + d.issues.map(i => '<div class="card ' + (i.done ? 'dim' : '') + '"><div class="row"><b>' + E(i.label || 'عام') + '</b>' + (i.done ? '<span class="tag ok">تم</span>' : (d.canEdit ? '<button class="lnk" data-a="pgres" data-id="' + E(i.id) + '">تمت المعالجة</button>' : '')) + '</div><div>' + E(i.text) + '</div><div class="sub small">' + E(i.by) + ' · ' + E(String(i.at).slice(0, 16).replace('T', ' ')) + '</div></div>').join('') : '');
   };
   function stageSheet(key, stage) {
@@ -172,6 +174,27 @@
       '<div class="ia2" style="margin-top:10px"><button class="btn alt" data-a="pgopen2" data-id="' + E(p.id) + '">🏗️ تقدّم التصنيع</button>' + (M ? '<button class="btn alt" data-a="mgedit">✏️ تعديل البيانات</button>' : '') + '</div>' + (M ? '<button class="btn danger" style="margin-top:8px" data-a="mgrej">رفض المشروع…</button>' : '');
   };
   function mgSet(field, v) { const id = S.p.id; Dept.write('mgApprove', { projectId: id, field: field, value: !!v }, 'اعتماد ' + field + ' ' + (v ? '✓' : '✗'), () => { Dept.patchCache('mgList', c => { const p = c.projects.find(x => x.id === id); if (p) p.ap[{ priceApproved: 'price', purchaseApproved: 'purchase', mfgApproved: 'mfg' }[field]] = !!v; }); S.d.mg = Dept.cached('mgList').data; }); toast('حُفظ — يُنفَّذ عند الاتصال.', 'ok'); render(); }
+
+  // ---------- الصور ----------
+  function shrink(file, max, q) {
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = () => rej(new Error('تعذّرت قراءة الصورة.')); fr.onload = () => { const im = new Image(); im.onerror = () => rej(new Error('ملف الصورة غير صالح.')); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', q)); }; im.src = fr.result; }; fr.readAsDataURL(file); });
+  }
+  function pickPhoto(key) {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'environment');
+    i.onchange = async () => { const f = i.files[0]; if (!f) return; try { let u = await shrink(f, 1280, 0.68); if (u.length > 430000) u = await shrink(f, 960, 0.6); if (u.length > 440000) return toast('الصورة كبيرة حتى بعد الضغط.', 'warn');
+      sheet('إضافة صورة', '<img src="' + u + '" style="width:100%;border-radius:10px"><div class="form"><label>وصف (اختياري)<input id="pc"></label></div>', [['حفظ الصورة', '', () => { try { Dept.write('pgPhoto', { projectId: S.p.id, key: key || '', dataUrl: u, caption: $('pc').value.trim() }, 'صورة ' + (key ? 'لبند' : 'عامة')); closeSheet(); toast(S.online ? 'جارٍ رفع الصورة…' : 'حُفظت — سترفع عند الاتصال.', 'ok'); } catch (e) { toast(e.message, 'warn'); } }]]); } catch (e) { toast(e.message, 'warn'); } };
+    i.click();
+  }
+  async function viewPhoto(id) {
+    sheet('صورة', '<p class="hint">جارٍ التحميل…</p>', []); try { const r = await Dept.call('pgPhotoGet', { projectId: S.p.id, id: id });
+      sheet(E(r.label || 'صورة'), '<img src="' + r.data + '" style="width:100%;border-radius:10px"><p>' + E(r.caption) + '</p><div class="sub small">' + E(r.by) + ' · ' + E(String(r.at).slice(0, 16).replace('T', ' ')) + '</div>', role() === 'MANAGEMENT' ? [['حذف الصورة', 'danger', () => { if (!confirm('حذف الصورة؟')) return; Dept.write('pgPhotoDel', { projectId: S.p.id, id: id }, 'حذف صورة'); closeSheet(); toast('سيُحذف عند الاتصال.', 'ok'); }]] : []); }
+    catch (e) { closeSheet(); toast(e.offline ? 'الصورة تتطلب اتصالاً.' : e.message, 'warn'); }
+  }
+  // ---------- المستخدمون (الإدارة) ----------
+  V.users = async () => {
+    S.title = 'مستخدمو الأقسام'; const r = await load('users', 'muList'); if (!r || S.view !== 'users') return; S.d.users = r.data.users;
+    $('app').innerHTML = stale(r) + '<div class="fabrow" style="position:static;margin-bottom:8px"><button class="fab" data-a="uadd">+ موظف جديد ودعوته</button></div><div class="list">' + r.data.users.map(u => '<div class="card"><div class="row"><b>' + E(u.name) + '</b><span class="tag ' + (u.active ? 'ok' : 'new') + '">' + (u.active ? 'مفعّل' : 'موقوف') + '</span></div><div class="sub small">' + E(DEPT[u.role] || u.role) + ' · ' + E(u.email) + ' · ' + u.devices + ' جهاز' + (u.pending ? ' · بانتظار التفعيل' : '') + '</div><div class="ia2" style="margin-top:6px"><button class="btn alt" data-a="uact" data-e="' + E(u.email) + '" data-v="' + (u.active ? 0 : 1) + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button><button class="btn alt" data-a="uinv" data-e="' + E(u.email) + '">دعوة</button><button class="btn alt" data-a="ures" data-e="' + E(u.email) + '">تصفير الأجهزة</button></div></div>').join('') + '</div>';
+  };
   // ---------- الطابور ----------
   V.queue = () => {
     S.title = 'العمليات المعلّقة'; const q = Dept.queue(), f = Dept.failed();
@@ -202,6 +225,11 @@
       case 'pgopen': case 'pgopen2': return nav('pgp', { id: t.dataset.id }); case 'pgset': return stageSheet(t.dataset.k, t.dataset.s); case 'pgissue': return issueSheet(t.dataset.k);
       case 'pgres': Dept.write('pgResolve', { projectId: S.p.id, id: t.dataset.id }, 'إغلاق بلاغ', () => Dept.patchCache('pg_' + S.p.id, c => { const i = c.issues.find(x => x.id === t.dataset.id); if (i) i.done = true; })); return setTimeout(render, 80);
       case 'pgsubmit': return sheet('رفع تقرير الإنتاج', '<div class="form"><label>ملخص (اختياري)<input id="ps" placeholder="مثال: اكتمل 80٪ — بانتظار الدهان"></label></div><p class="hint">يُرسل التقرير للإدارة والمالية للاعتماد.</p>', [['رفع التقرير', '', () => { Dept.write('pgSubmit', { projectId: S.p.id, summary: $('ps').value.trim() }, 'رفع تقرير الإنتاج'); closeSheet(); toast('حُفظ — سيُرفع عند الاتصال.', 'ok'); }]]);
+      case 'pgphoto': return pickPhoto(t.dataset.k); case 'phview': return viewPhoto(t.dataset.id);
+      case 'uact': Dept.write('muActive', { email: t.dataset.e, active: t.dataset.v === '1' }, (t.dataset.v === '1' ? 'تفعيل ' : 'إيقاف ') + t.dataset.e); toast('حُفظ — يُنفَّذ عند الاتصال.', 'ok'); return;
+      case 'uinv': if (!confirm('إرسال دعوة جديدة بالبريد؟')) return; Dept.write('muInvite', { email: t.dataset.e }, 'دعوة ' + t.dataset.e); toast('حُفظ — ستُرسل عند الاتصال.', 'ok'); return;
+      case 'ures': if (!confirm('تصفير أجهزة المستخدم؟ سيحتاج لتفعيل جديد.')) return; Dept.write('muReset', { email: t.dataset.e }, 'تصفير أجهزة ' + t.dataset.e); toast('حُفظ.', 'ok'); return;
+      case 'uadd': return sheet('موظف جديد', '<div class="form"><label>الاسم<input id="un"></label><label>البريد<input id="ue" type="email"></label><label>القسم<select id="ur">' + ['SALES', 'PRICING', 'PROCUREMENT', 'PRODUCTION', 'FINANCE'].map(r => '<option value="' + r + '">' + DEPT[r] + '</option>').join('') + '</select></label></div><p class="hint">تُرسل له دعوة فيها رمز التفعيل.</p>', [['إضافة وإرسال الدعوة', '', () => { const n = $('un').value.trim(), e2 = $('ue').value.trim(); if (n.length < 2 || !/@/.test(e2)) return toast('اكتب الاسم والبريد.', 'warn'); Dept.write('muAdd', { email: e2, name: n, role: $('ur').value }, 'إضافة موظف ' + n); closeSheet(); toast('حُفظ — يُنفَّذ عند الاتصال.', 'ok'); }]]);
       case 'mgopen': return nav('mgp', { id: t.dataset.id }); case 'mgap': return mgSet(t.dataset.f, t.dataset.v === '1');
       case 'mgrep': { const id = S.p.id; Dept.write('mgReport', { projectId: id, type: t.dataset.t, dept: t.dataset.d, value: t.dataset.v === '1' }, 'اعتماد تقرير ' + t.dataset.t + ' (' + t.dataset.d + ')'); toast('حُفظ — يُنفَّذ عند الاتصال.', 'ok'); return; }
       case 'mgrej': return sheet('رفض المشروع', '<div class="form"><label>سبب الرفض<textarea id="rr" rows="3"></textarea></label></div>', [['تأكيد الرفض', 'danger', () => { const r = $('rr').value.trim(); if (r.length < 3) return toast('اكتب سبب الرفض.', 'warn'); Dept.write('mgReject', { projectId: S.p.id, reason: r }, 'رفض مشروع'); closeSheet(); toast('حُفظ — سيُنفَّذ عند الاتصال.', 'ok'); }]]);
@@ -211,7 +239,7 @@
   window.addEventListener('online', () => { S.online = true; bar(); });
   window.addEventListener('offline', () => { S.online = false; bar(); });
   function start() {
-    Dept.init({ cfg: window.FAJR_CFG }); Dept.on(ev => { if (ev.t === 'queue') { S.qn = ev.n; bar(); } if (ev.t === 'sync') { S.qn = Dept.queue().length; bar(); if (!ev.on && (ev.sent || ev.bad)) { toast(ev.bad ? 'فشلت ' + ev.bad + ' عملية — راجع القائمة.' : 'تمت مزامنة ' + ev.sent + ' عملية ✓', ev.bad ? 'warn' : 'ok'); if (['home', 'inbox', 'wh', 'pg', 'pgp', 'mg'].indexOf(S.view) !== -1) render(); } } if (ev.t === 'online') { S.online = ev.on; bar(); } if (ev.t === 'expired') expired(); });
+    Dept.init({ cfg: window.FAJR_CFG }); Dept.on(ev => { if (ev.t === 'queue') { S.qn = ev.n; bar(); } if (ev.t === 'sync') { S.qn = Dept.queue().length; bar(); if (!ev.on && (ev.sent || ev.bad)) { toast(ev.bad ? 'فشلت ' + ev.bad + ' عملية — راجع القائمة.' : 'تمت مزامنة ' + ev.sent + ' عملية ✓', ev.bad ? 'warn' : 'ok'); if (['home', 'inbox', 'wh', 'pg', 'pgp', 'mg', 'users'].indexOf(S.view) !== -1) render(); } } if (ev.t === 'online') { S.online = ev.on; bar(); } if (ev.t === 'expired') expired(); });
     S.qn = Dept.queue().length;
     if (Dept.session()) { Dept.startBeat(); Dept.flush(); home(); } else { S.view = 'login'; S.p = {}; render(); }
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

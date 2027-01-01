@@ -85,7 +85,7 @@
   V.inbox = async () => {
     S.title = 'المراسلات'; const tab = (S.p && S.p.tab) || 'in'; const r = await load('inbox', 'dmInbox'); if (!r || S.view !== 'inbox') return; const d = r.data; const list = tab === 'in' ? d.inbox : d.sent;
     $('app').innerHTML = stale(r) + '<div class="tabs"><button class="tab ' + (tab === 'in' ? 'on' : '') + '" data-a="tab" data-t="in">الوارد' + (d.unread ? ' (' + d.unread + ')' : '') + '</button><button class="tab ' + (tab === 'out' ? 'on' : '') + '" data-a="tab" data-t="out">الصادر</button></div>' +
-      '<div class="list">' + (list.length ? list.map(m => '<div class="card pj msg ' + (tab === 'in' && !m.read ? 'unread' : '') + '" data-a="msg" data-id="' + E(m.id) + '"><div class="row"><b>' + E(m.subject) + '</b><span class="tag ' + (m.status === 'done' ? 'ok' : 'new') + '">' + (m.kind === 'request' ? 'طلب' : m.kind === 'alert' ? 'تنبيه' : 'رسالة') + (m.status === 'done' ? ' ✓' : '') + '</span></div><div class="sub small">' + E(tab === 'in' ? 'من ' + (m.fromName || DEPT[m.from] || m.from) + ' (' + (DEPT[m.from] || 'النظام') + ')' : 'إلى ' + (DEPT[m.to] || m.to)) + ' · ' + E(String(m.at).slice(0, 16).replace('T', ' ')) + (m.project ? ' · ' + E(m.project) : '') + '</div></div>').join('') : '<div class="empty">لا توجد رسائل.</div>') + '</div><div class="fabrow"><button class="fab" data-a="compose">✏️ رسالة جديدة</button></div>';
+      '<div class="list">' + (list.length ? list.map(m => '<div class="card pj msg ' + (tab === 'in' && !m.read ? 'unread' : '') + '" data-a="msg" data-id="' + E(m.id) + '"><div class="row"><b>' + E(m.subject) + '</b><span class="tag ' + (m.status === 'done' ? 'ok' : 'new') + '">' + (m.kind === 'request' ? 'طلب' : m.kind === 'alert' ? 'تنبيه' : 'رسالة') + (m.status === 'done' ? ' ✓' : '') + '</span></div><div class="sub small">' + E(tab === 'in' ? 'من ' + (m.fromName || DEPT[m.from] || m.from) + ' (' + (DEPT[m.from] || 'النظام') + ')' : 'إلى ' + (DEPT[m.to] || m.to)) + ' · ' + E(String(m.at).slice(0, 16).replace('T', ' ')) + (m.project ? ' · ' + E(m.project) : '') + '</div></div>').join('') : '<div class="empty">لا توجد رسائل.</div>') + '</div><div class="fabrow"><button class="fab" data-a="compose">✏️ رسالة جديدة</button>' + (role() === 'MANAGEMENT' ? '<button class="fab alt" data-a="purge">🧹 تفريغ</button>' : '') + '</div>';
     S.d.inbox = d;
   };
   function msgSheet(id) {
@@ -94,6 +94,10 @@
     sheet(E(m.subject), '<div class="sub small">' + E((m.fromName || '') + ' · ' + (DEPT[m.from] || 'النظام') + ' ← ' + (DEPT[m.to] || m.to) + ' · ' + String(m.at).slice(0, 16).replace('T', ' ')) + '</div>' + (m.project ? '<div class="chips"><span class="chip">🏗️ ' + E(m.project) + '</span></div>' : '') + '<p style="white-space:pre-wrap">' + E(m.body) + '</p>' +
       (m.items && m.items.length ? '<h4 class="sec">البنود المطلوبة</h4>' + m.items.map(i => '<div class="row card" style="margin-bottom:6px"><span>' + E(i.name) + '</span><b>' + E(i.qty || '') + ' ' + E(i.unit || '') + '</b></div>').join('') : '') + (m.status === 'done' ? '<p class="tag ok">أُنجزت بواسطة ' + E(m.doneBy) + '</p>' : ''),
       mine ? [m.status === 'done' ? ['إعادة فتح', 'alt', () => msgMark(id, 'reopen')] : ['تمت المعالجة ✓', '', () => msgMark(id, 'done')], ['رد', 'alt', () => { closeSheet(); compose({ to: m.from, subject: 'رد: ' + m.subject, project: m.projectId }); }]] : []);
+  }
+  function purgeSheet() {
+    const go = (mode, label) => { if (!S.online) return toast('التفريغ يحتاج اتصالاً بالإنترنت.', 'warn'); if (!confirm(label + ' — لا يمكن التراجع. متأكد؟')) return; Dept.call('dmPurge', { mode: mode }).then(r => { closeSheet(); Dept._set('c_inbox', null); toast('تم حذف ' + r.removed + ' رسالة (بقي ' + r.left + ')', 'ok'); render(); }).catch(e => toast(e.message, 'warn')); };
+    sheet('🧹 تفريغ الرسائل', '<div class="sub small">يحذف الرسائل من سجلّ كل الأقسام نهائياً.</div>', [['المعالَجة فقط ✓', '', () => go('done', 'حذف الرسائل المعالَجة')], ['الأقدم من 30 يوماً', 'alt', () => go('old', 'حذف الرسائل الأقدم من 30 يوماً')], ['حذف الكل', 'alt', () => go('all', 'حذف كل الرسائل')]]);
   }
   function msgMark(id, action) { Dept.write('dmMark', { ids: [id], action: action }, action === 'done' ? 'إنجاز رسالة' : 'إعادة فتح', () => Dept.patchCache('inbox', c => { const x = c.inbox.find(y => y.id === id); if (x) { x.status = action === 'done' ? 'done' : 'new'; } })); closeSheet(); toast('حُفظ — سيُرسل عند الاتصال.', 'ok'); render(); }
   async function compose(pre) {
@@ -224,6 +228,7 @@
     const t = e.target.closest('[data-a]'); if (!t) return; const a = t.dataset.a;
     switch (a) {
       case 'top': S.stack = []; S.view = t.dataset.v; S.p = {}; return render();
+      case 'purge': return purgeSheet();
       case 'back': return back(); case 'go': { const p = {}; if (t.dataset.tab) p.tab = t.dataset.tab; if (t.dataset.low) p.low = true; S.stack = []; S.view = t.dataset.v; S.p = p; return render(); } case 'tab': S.p = Object.assign(S.p || {}, { tab: t.dataset.t }); return render();
       case 'lnext': return doLogin('next'); case 'lgo': return doLogin('code'); case 'lreset': S.p = {}; return render();
       case 'queue': return nav('queue'); case 'syncnow': return Dept.flush().then(() => render());
